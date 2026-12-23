@@ -53,7 +53,9 @@ final class Classifier {
     private let model: MLModel
     private let embeddings: [Float] // labels x width, row-major, unit rows
     private let width: Int
-    private let context = CIContext()
+    /// No working colour space: pictures must be shrunk in plain sRGB values, as
+    /// they were when the thresholds were measured, not in linear light.
+    private let context = CIContext(options: [.workingColorSpace: NSNull()])
     static let inputSize = 224
 
     init(bundle: Bundle = .main) throws {
@@ -85,16 +87,15 @@ final class Classifier {
         let size = CGFloat(Self.inputSize)
         let bottomLeft = CGPoint(x: image.extent.minX + crop.minX,
                                  y: image.extent.maxY - crop.maxY)
-        let scaled = image
+        let scaled = image.clampedToExtent()
             .transformed(by: CGAffineTransform(translationX: -bottomLeft.x, y: -bottomLeft.y))
-            .transformed(by: CGAffineTransform(scaleX: size / crop.width, y: size / crop.height),
-                         highQualityDownsample: true)
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: size / crop.width])
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, Self.inputSize, Self.inputSize, kCVPixelFormatType_32BGRA,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
         guard let buffer else { throw CocoaError(.featureUnsupported) }
         context.render(scaled, to: buffer, bounds: CGRect(x: 0, y: 0, width: size, height: size),
-                       colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+                       colorSpace: nil)
         let input = try MLDictionaryFeatureProvider(
             dictionary: ["image": MLFeatureValue(pixelBuffer: buffer)])
         guard let out = try model.prediction(from: input)

@@ -53,6 +53,7 @@ jobs:
       - run: brew install -q xcodegen && xcodegen
       - run: .github/test.sh
       - name: Screenshots
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p build/shots
           xcrun simctl bootstatus "$SIM" -b >/dev/null
