@@ -1,4 +1,5 @@
 import CoreImage
+import simd
 import XCTest
 @testable import Spotter
 
@@ -57,7 +58,7 @@ final class DecisionTests: XCTestCase {
 
     func testToyCarAndPictureOfDogAreCaught() {
         let car = mass([0, 0, 0, 0, 1]), dog = mass([0, 0, 1, 0, 0])
-        func size(_ s: Float, _ rough: Float) -> Measurement {
+        func size(_ s: Float, _ rough: Float) -> Spotter.Measurement {
             .init(distance: 1, width: s, height: s / 2, roughness: rough, worldCenter: .zero)
         }
         let toy = judge.verdict(fused: car, looks: [car, car, car], measurement: size(0.1, 0.02), cutOff: false)
