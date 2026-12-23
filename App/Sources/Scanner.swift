@@ -31,6 +31,15 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
     /// How far each box has slid on screen since it was measured, in points.
     @Published private(set) var drift: [Int: CGSize] = [:]
 
+    /// Metres to the nearest obstacle ahead, while the beeper is on.
+    @Published private(set) var obstacle: Float?
+    @Published var beeping = UserDefaults.standard.object(forKey: "beeping") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(beeping, forKey: "beeping")
+            updateBeeper()
+        }
+    }
+
     let session = ARSession()
     let hasLiDAR = ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
     var viewSize = CGSize.zero
@@ -38,6 +47,8 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
     private let work = DispatchQueue(label: "scanner", qos: .userInitiated)
     private let context = CIContext()
     // Main thread only.
+    private let beeper = ProximityBeeper()
+    private var lastRange = 0.0
     private var busy = false
     private var lastPass = 0.0
     private var anchors: [Int: (world: SIMD3<Float>, screen: CGPoint)] = [:]
@@ -88,13 +99,23 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
         }
         config.isAutoFocusEnabled = true
         session.run(config)
+        updateBeeper()
+    }
+
+    private func updateBeeper() {
+        if beeping, hasLiDAR, visible, state == .running {
+            beeper.start()
+        } else {
+            beeper.stop()
+            obstacle = nil
+        }
     }
 
     func setVisible(_ now: Bool) {
         visible = now
         #if !targetEnvironment(simulator)
         guard state == .running else { return }
-        if now { runSession() } else { session.pause() }
+        if now { runSession() } else { session.pause(); updateBeeper() }
         #endif
     }
 
@@ -102,6 +123,14 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         follow(frame.camera)
+        // On its own quick loop, so recognition can never hold up a warning.
+        if beeping, frame.timestamp - lastRange > 0.08, let map = DepthMap(frame: frame) {
+            lastRange = frame.timestamp
+            beeper.update(map) { [weak self] d in
+                guard let self else { return }
+                self.obstacle = self.beeping ? d : nil
+            }
+        }
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         guard !busy, frame.timestamp - lastPass > (hot ? 1 : 0.25) else { return }
         busy = true
@@ -125,6 +154,7 @@ final class Scanner: NSObject, ObservableObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         state = .failed(error.localizedDescription)
+        updateBeeper()
     }
 
     /// Recognition runs a few times a second; this keeps boxes stuck to things in between.

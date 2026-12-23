@@ -71,6 +71,56 @@ final class DecisionTests: XCTestCase {
     }
 }
 
+final class ProximityTests: XCTestCase {
+    /// Phone upright 1.4 m above the floor, facing a wall. Sensor x points down in portrait.
+    func room(wall: Float, confidence: UInt8 = 2) -> DepthMap {
+        let w = 256, h = 192, f: Float = 200
+        var map = [Float](repeating: wall, count: w * h)
+        for y in 0..<h {
+            for x in 129..<w { map[y * w + x] = min(wall, 1.4 * f / (Float(x) - 128)) }
+        }
+        let pose = simd_float4x4(SIMD4(0, -1, 0, 0), SIMD4(1, 0, 0, 0), SIMD4(0, 0, 1, 0), SIMD4(0, 1.4, 0, 1))
+        return DepthMap(width: w, height: h, depth: map, confidence: .init(repeating: confidence, count: w * h),
+                        fx: f, fy: f, cx: 128, cy: 96, cameraToWorld: pose)
+    }
+
+    func testSeesTheWall() {
+        for d: Float in [0.4, 1, 2] {
+            guard case .obstacle(let seen) = Proximity.read(room(wall: d)) else { return XCTFail("missed wall at \(d)") }
+            XCTAssertEqual(seen, d, accuracy: 0.05)
+        }
+    }
+
+    func testFloorAloneIsClear() {
+        // Tilted-down views see floor within 2.5 m; it must not set the beeper off.
+        let map = room(wall: 4.5), tilt = simd_float4x4(simd_quatf(angle: -0.4, axis: [1, 0, 0]))
+        XCTAssertEqual(Proximity.read(map), .clear)
+        let w = map.width, h = map.height
+        var pose = tilt * map.cameraToWorld
+        pose.columns.3 = SIMD4(0, 1.4, 0, 1)
+        var depth = map.depth
+        for y in 0..<h {
+            for x in 0..<w {
+                let ray = pose * SIMD4((Float(x) - 128) / 200, -(Float(y) - 96) / 200, -1, 0)
+                depth[y * w + x] = ray.y < -0.3 ? 1.4 / -ray.y : 4.9
+            }
+        }
+        let tilted = DepthMap(width: w, height: h, depth: depth, confidence: map.confidence,
+                              fx: 200, fy: 200, cx: 128, cy: 96, cameraToWorld: pose)
+        XCTAssertLessThan(depth.min()!, 2.5)
+        XCTAssertEqual(Proximity.read(tilted), .clear)
+    }
+
+    func testNoDepthIsBlindNotClear() { XCTAssertEqual(Proximity.read(room(wall: 0.4, confidence: 0)), .blind) }
+
+    func testBeepsSpeedUp() {
+        let steps = [2.5, 2, 1.5, 1, 0.5, 0.3].map { Proximity.interval(Float($0)) }
+        XCTAssertEqual(steps, steps.sorted(by: >))
+        XCTAssertEqual(steps.first!, 1, accuracy: 0.001)
+        XCTAssertLessThan(steps.last!, 0.1)
+    }
+}
+
 final class GeometryTests: XCTestCase {
     /// A wall 1 m away with a 20 cm wide, 10 cm tall box standing 15 cm out of it.
     /// On the landscape sensor the upright width runs along y.

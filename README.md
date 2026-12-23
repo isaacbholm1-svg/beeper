@@ -20,6 +20,9 @@ on other phones it runs from the camera alone.
 - **Sure** needs a score that was at least 95% right on the tuning photos, and several looks that agree. `calibration.json` in the build has the result on photos of kinds it wasn't tuned on.
 - **LiDAR check:** a "car" 10 cm long or a completely flat "dog" is marked as a possible toy or picture.
 
+**Obstacle beeps** (LiDAR only) start at 2.5 m and speed up as you get closer. The speaker button turns them off.
+They can miss glass, mirrors, thin or very dark things, steps down and anything under about 12 cm, so they don't replace a cane.
+
 Don't use it to decide what is safe to eat, take or touch.
 
 ## Build

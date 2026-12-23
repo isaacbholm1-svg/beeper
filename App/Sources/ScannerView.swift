@@ -54,6 +54,19 @@ struct ScannerView: View {
             .font(.footnote.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
             .background(.ultraThinMaterial, in: Capsule())
             Spacer()
+            if scanner.hasLiDAR {
+                Button { scanner.beeping.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: scanner.beeping ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        if let d = scanner.obstacle {
+                            Text(RealityCheck.length(d)).font(.footnote.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                    .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                .accessibilityLabel("Obstacle beeps").accessibilityValue(scanner.beeping ? "On" : "Off")
+            }
             Button { showAbout = true } label: {
                 Image(systemName: "info.circle").font(.title3).frame(width: 44, height: 44)
                     .background(.ultraThinMaterial, in: Circle())
@@ -189,6 +202,11 @@ struct AboutSheet: View {
                     time. It scored that high on \(c.sureCoverage.formatted(.percent.precision(.fractionLength(0)))) \
                     of photos. Real rooms are messier, so expect somewhat less.
                     """)
+                }
+            }
+            if scanner.hasLiDAR {
+                Section("Obstacle beeps") {
+                    Text("Beeps from 2.5 m, and faster the closer you get. It can miss glass, mirrors, very dark or thin things, steps down, and anything lower than about 12 cm, so it can't replace a cane or your eyes.")
                 }
             }
             Section {
