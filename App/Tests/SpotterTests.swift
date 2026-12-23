@@ -22,8 +22,11 @@ final class ModelTests: XCTestCase {
             let url = try XCTUnwrap(bundle.url(forResource: f.file, withExtension: "png"))
             let e = try classifier.embed(XCTUnwrap(CIImage(contentsOf: url)), box: CGRect(x: 0, y: 0, width: 1, height: 1))
             let cosine = zip(e, f.embedding).reduce(0) { $0 + $1.0 * $1.1 }
-            print("PARITY", f.file, cosine)
-            XCTAssertGreaterThan(cosine, 0.95, f.file)
+            let own = classifier.mass(e)
+            let answer = classifier.vocabulary.choose(own, threshold: classifier.calibration.likely)
+            print("PARITY", f.file, cosine, answer.map { "\(classifier.vocabulary.labels[$0].name) \(own[$0])" } ?? "unsure",
+                  "python:", f.choice < 0 ? "unsure" : "\(classifier.vocabulary.labels[f.choice].name) \(f.mass)")
+            XCTAssertGreaterThan(cosine, 0.98, f.file)
         }
     }
 }

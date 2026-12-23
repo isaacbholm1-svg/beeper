@@ -42,22 +42,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: model, path: App/Generated, retention-days: 7 }
 
-  # These two need no model, so mistakes in the Swift code show up within minutes.
-  logic:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: mkdir -p App/Generated/app App/Generated/tests && brew install -q xcodegen && xcodegen
-      - run: .github/test.sh -skip-testing:SpotterTests/ModelTests
-  device:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: mkdir -p App/Generated/app App/Generated/tests && brew install -q xcodegen && xcodegen
-      - run: .github/package.sh
-
   app-test:
     needs: calibrate
     runs-on: macos-15
@@ -78,6 +62,9 @@ jobs:
               xcrun simctl launch --terminate-running-process "$SIM" com.example.spotter
             sleep 30
             xcrun simctl io "$SIM" screenshot "build/shots/$name.png"
+            sips -Z 900 -s format jpeg -s formatOptions 50 "build/shots/$name.png" --out "build/$name.jpg" >/dev/null
+            echo "SHOT $name $(base64 -i "build/$name.jpg" | tr -d '\n')" | fold -w 4000
+            echo "ENDSHOT"
           done
       - uses: actions/upload-artifact@v4
         with: { name: screenshots, path: build/shots }

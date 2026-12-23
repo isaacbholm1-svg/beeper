@@ -54,7 +54,6 @@ def embed_labels(model, tokenizer, labels):
 
 def convert(encoder, size, path):
     import coremltools as ct
-    import coremltools.optimize.coreml as cto
 
     traced = torch.jit.trace(encoder, torch.zeros(1, 3, size, size))
     ml = ct.convert(
@@ -64,9 +63,9 @@ def convert(encoder, size, path):
         outputs=[ct.TensorType(name="embedding")],
         minimum_deployment_target=ct.target.iOS17,
     )
-    config = cto.OptimizationConfig(
-        global_config=cto.OpLinearQuantizerConfig(mode="linear_symmetric", granularity="per_channel"))
-    cto.linear_quantize_weights(ml, config).save(str(path))
+    # Kept at 16-bit: 8-bit weights halve the size but shift the scores away
+    # from the ones the thresholds were measured on.
+    ml.save(str(path))
 
 
 def test_photos(count):
