@@ -1,6 +1,7 @@
 """Build everything the app needs to recognise things.
 
-  build_model.py <labels.json> <output dir> [--images N]
+  build_model.py convert|text|photos <labels.json> <output dir>   (independent, run in parallel)
+  build_model.py calibrate <labels.json> <output dir>             (needs text and photos)
 
 Writes the Core ML image encoder, one text embedding per label, confidence
 thresholds measured on labelled photos, and fixtures for the Swift tests.
@@ -108,10 +109,9 @@ def threshold_for(target, answers):
     return best
 
 
-def calibrate(encoder, preprocess, labels, text, base_scale, count):
+def embed_photos(encoder, preprocess, count):
     repo, photos = test_photos(count)
-    index = {l["wnid"]: i for i, l in enumerate(labels) if l["wnid"]}
-    feats, truth, batch = [], [], []
+    feats, wnids, batch = [], [], []
 
     def flush():
         if batch:
@@ -121,11 +121,17 @@ def calibrate(encoder, preprocess, labels, text, base_scale, count):
 
     for image, wnid in photos:
         batch.append(preprocess(image))
-        truth.append(index[wnid])
+        wnids.append(wnid)
         if len(batch) == 32:
             flush()
     flush()
-    cos, truth = np.concatenate(feats) @ text.T, np.array(truth)
+    return {"features": np.concatenate(feats), "wnids": np.array(wnids), "repo": repo}
+
+
+def calibrate(photos, labels, text, base_scale):
+    repo = str(photos["repo"])
+    index = {l["wnid"]: i for i, l in enumerate(labels) if l["wnid"]}
+    cos, truth = photos["features"] @ text.T, np.array([index[w] for w in photos["wnids"]])
     h = Hierarchy(labels)
 
     # Tune on half of the classes, report on the other half.
@@ -197,6 +203,7 @@ def fixtures(encoder, preprocess, labels, text, cal, out):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("part", choices=["convert", "text", "photos", "calibrate"])
     ap.add_argument("labels")
     ap.add_argument("out", type=Path)
     ap.add_argument("--images", type=int, default=6000)
@@ -207,22 +214,27 @@ def main():
     model, _, preprocess = open_clip.create_model_and_transforms(MODEL, pretrained=WEIGHTS)
     model.eval()
     encoder = Encoder(model.visual).eval()
-    print("preprocess", preprocess)
     labels = json.loads(Path(args.labels).read_text())
 
-    app, tests = args.out / "app", args.out / "tests"
-    app.mkdir(parents=True, exist_ok=True)
-    tests.mkdir(parents=True, exist_ok=True)
+    app, tests, work = args.out / "app", args.out / "tests", args.out / "work"
+    for d in (app, tests, work):
+        d.mkdir(parents=True, exist_ok=True)
 
-    convert(encoder, 224, app / "ItemEncoder.mlpackage")
-    text = embed_labels(model, open_clip.get_tokenizer(MODEL), labels)
-    cal = calibrate(encoder, preprocess, labels, text, model.logit_scale.exp().item(), args.images)
-
-    text.astype("<f2").tofile(app / "embeddings.bin")
-    (app / "calibration.json").write_text(json.dumps(cal, indent=1))
-    (app / "labels.json").write_text(json.dumps([
-        {"name": l["display"], "ancestors": l["ancestors"], "depth": l["depth"]} for l in labels]))
-    fixtures(encoder, preprocess, labels, text, cal, tests)
+    if args.part == "convert":
+        print("preprocess", preprocess)
+        convert(encoder, 224, app / "ItemEncoder.mlpackage")
+    elif args.part == "text":
+        text = embed_labels(model, open_clip.get_tokenizer(MODEL), labels)
+        text.astype("<f2").tofile(app / "embeddings.bin")
+    elif args.part == "photos":
+        np.savez(work / "photos.npz", **embed_photos(encoder, preprocess, args.images))
+    else:
+        text = np.fromfile(app / "embeddings.bin", "<f2").reshape(len(labels), -1).astype(np.float32)
+        cal = calibrate(np.load(work / "photos.npz"), labels, text, model.logit_scale.exp().item())
+        (app / "calibration.json").write_text(json.dumps(cal, indent=1))
+        (app / "labels.json").write_text(json.dumps([
+            {"name": l["display"], "ancestors": l["ancestors"], "depth": l["depth"]} for l in labels]))
+        fixtures(encoder, preprocess, labels, text, cal, tests)
 
 
 if __name__ == "__main__":

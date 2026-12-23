@@ -8,66 +8,89 @@ concurrency:
   group: ipa-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  model:
+  # Slow and independent, so they run side by side; each is cached until tools/ changes.
+  parts:
+    strategy:
+      fail-fast: false
+      matrix: { part: [convert, text, photos] }
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - id: cache
         uses: actions/cache@v4
         with:
           path: App/Generated
-          key: model-${{ hashFiles('tools/**') }}
+          key: ${{ matrix.part }}-${{ hashFiles('tools/**') }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-python@v5
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: tools/requirements.txt }
+        uses: ./.github/actions/python
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r tools/requirements.txt
-          python -m nltk.downloader -d "$HOME/nltk_data" wordnet
-          unzip -qo "$HOME/nltk_data/corpora/wordnet.zip" -d "$HOME/nltk_data/corpora"
-          info=$(python -c "import timm, pathlib; print(pathlib.Path(timm.__file__).parent / 'data/_info')")
-          python tools/build_vocab.py "$info" "$HOME/nltk_data" vocab.json
-          python tools/build_model.py vocab.json App/Generated
-      - run: cat App/Generated/app/calibration.json && du -ah App/Generated
+        run: python tools/build_model.py ${{ matrix.part }} vocab.json App/Generated
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.part }}", path: App/Generated, retention-days: 3 }
+
+  calibrate:
+    needs: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, merge-multiple: true, path: App/Generated }
+      - uses: ./.github/actions/python
+      - run: python tools/build_model.py calibrate vocab.json App/Generated && rm -rf App/Generated/work
       - uses: actions/upload-artifact@v4
         with: { name: model, path: App/Generated, retention-days: 7 }
-  app:
-    needs: model
+
+  # These two need no model, so mistakes in the Swift code show up within minutes.
+  logic:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p App/Generated/app App/Generated/tests && brew install -q xcodegen && xcodegen
+      - run: .github/test.sh -skip-testing:SpotterTests/ModelTests
+  device:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p App/Generated/app App/Generated/tests && brew install -q xcodegen && xcodegen
+      - run: .github/package.sh
+
+  app-test:
+    needs: calibrate
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: model, path: App/Generated }
-      - run: brew install xcodegen && xcodegen && xcodebuild -version
-      - name: Test
+      - run: brew install -q xcodegen && xcodegen
+      - run: .github/test.sh
+      - name: Screenshots
         run: |
-          set -o pipefail
-          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,v in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in v if 'Pro' in d['name'] and 'iPhone' in d['name']))")
-          echo "SIM=$id" >> "$GITHUB_ENV"
-          xcodebuild test -project Spotter.xcodeproj -scheme Spotter -destination "id=$id" \
-            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: (var|unused)|PARITY|Test Case|XCTAssert|\*\*|failed"
-      - name: Screenshot
-        run: |
+          mkdir -p build/shots
           xcrun simctl bootstatus "$SIM" -b >/dev/null
           xcrun simctl install "$SIM" build/dd/Build/Products/Debug-iphonesimulator/Spotter.app
-          mkdir -p build/shots
           for name in coffee chelsea; do
             SIMCTL_CHILD_SPOTTER_DEMO="$PWD/App/Generated/tests/$name.png" \
               xcrun simctl launch --terminate-running-process "$SIM" com.example.spotter
-            sleep 45
+            sleep 30
             xcrun simctl io "$SIM" screenshot "build/shots/$name.png"
           done
-      - name: Build IPA
-        run: |
-          set -o pipefail
-          xcodebuild build -project Spotter.xcodeproj -scheme Spotter -configuration Release -sdk iphoneos \
-            -destination generic/platform=iOS -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|\*\*"
-          mkdir -p build/ipa/Payload
-          cp -R build/dd/Build/Products/Release-iphoneos/Spotter.app build/ipa/Payload/
-          (cd build/ipa && zip -qry ../Spotter.ipa Payload)
-          ls -la build/Spotter.ipa
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: Spotter, path: "build/Spotter.ipa\nbuild/shots" }
+        with: { name: screenshots, path: build/shots }
+
+  ipa:
+    needs: calibrate
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: model, path: App/Generated }
+      - run: brew install -q xcodegen && xcodegen
+      - run: .github/package.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Spotter, path: build/Spotter.ipa }

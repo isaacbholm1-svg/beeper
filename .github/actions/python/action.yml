@@ -1,0 +1,14 @@
+name: Python tools and vocabulary
+description: Installs tools/requirements.txt and writes vocab.json
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with: { python-version: "3.11", cache: pip, cache-dependency-path: tools/requirements.txt }
+    - shell: bash
+      run: |
+        pip install -q --extra-index-url https://download.pytorch.org/whl/cpu -r tools/requirements.txt
+        python -m nltk.downloader -d "$HOME/nltk_data" wordnet
+        unzip -qo "$HOME/nltk_data/corpora/wordnet.zip" -d "$HOME/nltk_data/corpora"
+        info=$(python -c "import timm, pathlib; print(pathlib.Path(timm.__file__).parent / 'data/_info')")
+        python tools/build_vocab.py "$info" "$HOME/nltk_data" vocab.json

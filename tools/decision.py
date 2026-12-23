@@ -15,10 +15,9 @@ class Hierarchy:
         z = cosines * scale
         p = np.exp(z - z.max(-1, keepdims=True))
         p /= p.sum(-1, keepdims=True)
-        out = p.copy()
-        for row, src in zip(np.atleast_2d(out), np.atleast_2d(p)):
-            np.add.at(row, self.parent, src[self.child])
-        return out
+        rows = np.atleast_2d(p)
+        out = np.stack([r + np.bincount(self.parent, r[self.child], len(r)) for r in rows])
+        return out.reshape(p.shape)
 
     def choose(self, mass, threshold):
         """The most specific label whose mass clears the threshold, or None."""
