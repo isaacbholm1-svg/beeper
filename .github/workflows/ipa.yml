@@ -42,10 +42,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: model, path: App/Generated, retention-days: 7 }
 
-  app-test:
+  app:
     needs: calibrate
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -69,16 +69,8 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with: { name: screenshots, path: build/shots }
-
-  ipa:
-    needs: calibrate
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: model, path: App/Generated }
-      - run: brew install -q xcodegen && xcodegen
+      # On the same Mac as the tests: Macs are often scarce, and this way
+      # an IPA only comes out when the tests passed.
       - run: .github/package.sh
       - uses: actions/upload-artifact@v4
         with: { name: Spotter, path: build/Spotter.ipa }
