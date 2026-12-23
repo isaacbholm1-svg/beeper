@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: ipa-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # a running model build is worth finishing: its result is cached
 jobs:
   # Slow and independent, so they run side by side; each is cached until tools/ changes.
   parts:
