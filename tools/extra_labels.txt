@@ -1,0 +1,61 @@
+# Modern things WordNet lacks.  name | parent synset
+wireless earbuds | earphone.n.01
+earbud charging case | case.n.05
+smartwatch | watch.n.01
+fitness tracker | watch.n.01
+smartphone | cellular_telephone.n.01
+tablet computer | portable_computer.n.01
+e-reader | portable_computer.n.01
+game controller | control.n.09
+handheld game console | portable_computer.n.01
+video game console | electronic_equipment.n.01
+VR headset | electronic_equipment.n.01
+USB cable | cable.n.02
+phone charger | charger.n.02
+power bank | battery.n.02
+power strip | electrical_device.n.01
+USB flash drive | memory_device.n.01
+wifi router | electronic_equipment.n.01
+smart speaker | loudspeaker.n.01
+webcam | camera.n.01
+action camera | camera.n.01
+drone quadcopter | aircraft.n.01
+electric scooter | wheeled_vehicle.n.01
+electric bicycle | bicycle.n.01
+hoverboard | wheeled_vehicle.n.01
+robot vacuum | vacuum.n.04
+air fryer | kitchen_appliance.n.01
+instant pressure cooker | kitchen_appliance.n.01
+coffee pod | container.n.01
+reusable water bottle | water_bottle.n.01
+energy drink can | can.n.01
+hand sanitizer bottle | bottle.n.01
+face mask | mask.n.04
+LED light bulb | light_bulb.n.01
+LED strip light | lamp.n.02
+3D printer | machine.n.01
+graphics card | circuit_board.n.01
+computer motherboard | circuit_board.n.01
+credit card | card.n.01
+vape pen | device.n.01
+TV remote control | remote_control.n.01
+car key fob | key.n.01
+sticky notes | paper.n.01
+yoga mat | mat.n.01
+resistance band | sports_equipment.n.01
+LEGO bricks | plaything.n.01
+fidget spinner | plaything.n.01
+plush toy | plaything.n.01
+action figure | plaything.n.01
+security camera | camera.n.01
+video doorbell | electronic_equipment.n.01
+solar panel | electrical_device.n.01
+wind turbine | generator.n.02
+electric vehicle charging station | electrical_device.n.01
+selfie stick | device.n.01
+ring light | lamp.n.02
+sushi roll | dish.n.02
+avocado toast | dish.n.02
+bubble tea | beverage.n.01
+protein bar | food.n.02
+instant noodles | food.n.02
